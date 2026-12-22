@@ -1,5 +1,5 @@
 on:
-  pull_request_target:
+  pull_request:
     types: [assigned, opened, synchronize, reopened, labeled]
     branches:
       - main
@@ -11,15 +11,11 @@ jobs:
   style_checks:
     name: Formatting Check
     runs-on: ubuntu-latest
-    env:
-      ACCESS_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
     steps:
-      - uses: actions/checkout@v7
+      - name: Checkout
+        uses: actions/checkout@v7
         with:
-          ref: ${{github.event.pull_request.head.ref}}
-          repository: ${{github.event.pull_request.head.repo.full_name}}
-          allow-unsafe-pr-checkout: true
           fetch-depth: 1
           lfs: false
 
@@ -45,34 +41,27 @@ jobs:
         if: failure()
         shell: bash
         run: |
-          diff=$(git diff)
-          echo "$diff" > ./f3d_style_checks_diff.patch
-          {
-            echo 'F3D_STYLE_DIFF<<EOF'
-            echo "$diff"
-            echo EOF
-          } >> "$GITHUB_ENV"
+          diff="$(git diff)"
+          echo "$diff" > ./f3d_style_diff.patch
 
       - name: Upload diff as an artifact
         if: failure()
         uses: actions/upload-artifact@v7
         with:
           path: ./f3d_style_diff.patch
-          name: f3d-style-checks-diff-${{ github.event.pull_request.head.ref }}
+          name: f3d-style-diff-patch
 
-      - name: Delete comment
-        uses: marocchino/sticky-pull-request-comment@v3.0.5
-        with:
-          header: style
-          delete: true
+      - name: Save PR number
+        if: always()
+        env:
+          PR_NUMBER: ${{ github.event.number }}
+        run: |
+          mkdir -p ./pr
+          echo $PR_NUMBER > ./pr/pr_number
 
-      - name: Create comment
-        if: failure()
-        uses: marocchino/sticky-pull-request-comment@v3.0.5
+      - name: Upload PR number
+        if: always()
+        uses: actions/upload-artifact@v4
         with:
-          header: style
-          message: |
-            Style Checks CI failed:
-            ```diff
-            ${{env.F3D_STYLE_DIFF}}
-            ```
+          name: pr_number
+          path: pr/
